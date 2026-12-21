@@ -12,6 +12,9 @@ HELP="Glyphwake commands:
 /status - glyph count and last tick
 /mood <text> - log how you feel
 /style oracle|deadpan|pirate|telegraph|auto
+/words - the vocabulary I coined
+/lang - what my rule language has learned
+/art - draw the constellation on the next run
 Anything else: just talk to me."
 
 for f in inbox/*.json; do
@@ -52,6 +55,15 @@ for f in inbox/*.json; do
           say "Style set to $args." ;;
         *) say "Styles: oracle, deadpan, pirate, telegraph, auto" ;;
       esac ;;
+    /words)
+      w=$(head -n 10 state/lexicon.tsv 2>/dev/null | awk -F'\t' '{printf "%s (x%s) = %s\n", $1, $2, $3}')
+      say "${w:-No coined words yet. I need more glyphs.}" ;;
+    /lang)
+      l=$(head -n 12 lang/rules.gs 2>/dev/null)
+      say "${l:-No rules yet.}" ;;
+    /art)
+      touch state/want_art
+      say "Noted. The constellation gets drawn on the next run." ;;
     /*) say "Unknown command. Try /help" ;;
     *)
       jq -c --arg t "$args" '. as $v | ($t | ascii_downcase | [scan("[a-z]{4,}")] | map(select(. as $w | ["that","this","with","have","what","your","about","from","there","they","would","could","just","like","been","were","will","into","some","then","than","when","where"] | index($w) | not))) | reduce .[] as $w ($v; .[$w] = ((.[$w] // 0) + 1))' state/vocab.json > state/vocab.tmp && mv state/vocab.tmp state/vocab.json
@@ -67,6 +79,7 @@ for f in inbox/*.json; do
         echo "msgs=$msgs"
         echo "style=$style"
         echo "words=$top"
+        echo "coined=$(cut -f1 state/lexicon.tsv 2>/dev/null | head -n 5 | paste -sd, -)"
       } > out/ctx.txt
       reply=$(lua5.4 reflex/persona/voice.lua out/ctx.txt "$args" 2>/dev/null)
       say "${reply:-...the glyphs are silent.}"

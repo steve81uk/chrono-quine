@@ -23,7 +23,7 @@ env:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       go: ${{ steps.g.outputs.go }}
     steps:
@@ -42,7 +42,7 @@ jobs:
   verify:
     needs: gate
     if: needs.gate.outputs.go == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1
@@ -73,7 +73,7 @@ jobs:
 
   tick:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT: ${{ secrets.TG_CHAT }}
@@ -91,7 +91,7 @@ jobs:
           path: bin
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq ffmpeg cmake
+          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq ffmpeg cmake librsvg2-bin
           chmod +x bin/chrono-quine glue/*.sh
       - name: Cache Piper
         id: piper
@@ -146,6 +146,12 @@ jobs:
         continue-on-error: true
         run: |
           { echo; echo "-- world --"; ./glue/world.sh; } >> out/report.txt
+      - name: Perl, AWK and glyphscript
+        continue-on-error: true
+        run: ./glue/extras.sh >> out/report.txt
+      - name: Art and video
+        continue-on-error: true
+        run: ./glue/art.sh
       - name: Render map and voice
         run: |
           sudo dot -c || true
@@ -160,7 +166,7 @@ jobs:
           git config user.name "chrono-quine-bot"
           git config user.email "bot@chrono-quine.local"
           git rev-parse HEAD > state/last_good
-          git add state reflex cipher/rules
+          git add state reflex cipher/rules lang
           git diff --cached --quiet && exit 0
           git commit -m "tick ${GITHUB_RUN_NUMBER}: ${EVENT} [skip ci]"
           for i in 1 2 3; do
@@ -178,7 +184,7 @@ jobs:
   rollback:
     needs: verify
     if: always() && needs.verify.result == 'failure'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT: ${{ secrets.TG_CHAT }}

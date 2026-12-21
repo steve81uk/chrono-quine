@@ -54,4 +54,9 @@ end
 if echo and math.random(3) == 1 then
   out = out .. " You keep returning to '" .. echo .. "'."
 end
+local coined = {}
+for w in (ctx.coined or ""):gmatch("[^,]+") do coined[#coined + 1] = w end
+if #coined > 0 and math.random(4) == 1 then
+  out = out .. " " .. pick(coined) .. " stirs again."
+end
 print(out)
