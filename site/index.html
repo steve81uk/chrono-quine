@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
+<title>Glyphwake</title>
+<button id=go style="font-size:2em;padding:1em">Start Glyphwake</button>
+<script type=module>
+import init, { start } from "./pkg/bridge.js";
+document.getElementById("go").onclick = async () => {
+  await init();
+  let t = localStorage.cq_pat || prompt("GitHub fine-grained token (stored only on this phone)");
+  localStorage.cq_pat = t;
+  start("steve81uk/chrono-quine", t);
+  document.getElementById("go").textContent = "Streaming. Keep this tab open.";
+};
+</script>

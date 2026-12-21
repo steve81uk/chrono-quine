@@ -1,0 +1,171 @@
+name: heartbeat
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  repository_dispatch:
+    types: [sensor, user_msg, evolve]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chrono-quine
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  PIPER_VER: "2023.11.14-2"
+  VOICE: en_GB-alba-medium
+  WHISPER_MODEL: ggml-tiny.en.bin
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          runs=$(gh run list --workflow heartbeat.yml --created ">=$since" --json databaseId --jq length)
+          go=true
+          if [ "$runs" -gt 30 ]; then go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "runs/hr=$runs go=$go" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27"
+          elixir-version: "1.17"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core/target
+            hypotheses/_build
+          key: cq-${{ runner.os }}-${{ hashFiles('core/Cargo.toml', 'hypotheses/mix.exs') }}
+          restore-keys: cq-${{ runner.os }}-
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq
+      - run: cd core && cargo build --release && cargo test --release
+      - run: cd hypotheses && mix test
+      - run: swipl -q -g run_tests -t halt cipher/tests/core.plt
+      - run: for f in reflex/active/*.lua; do luac5.4 -p "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-bin
+          path: core/target/release/chrono-quine
+          retention-days: 2
+
+  tick:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_CHAT: ${{ secrets.TG_CHAT }}
+      EVENT: ${{ github.event_name }}
+      PAYLOAD: ${{ toJson(github.event.client_payload) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27"
+          elixir-version: "1.17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-bin
+          path: bin
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq ffmpeg cmake
+          chmod +x bin/chrono-quine glue/*.sh
+      - name: Cache Piper
+        id: piper
+        uses: actions/cache@v4
+        with:
+          path: piper-cache
+          key: piper-${{ env.PIPER_VER }}-${{ env.VOICE }}
+      - if: steps.piper.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p piper-cache && cd piper-cache
+          curl -sSL "https://github.com/rhasspy/piper/releases/download/${PIPER_VER}/piper_linux_x86_64.tar.gz" | tar xz
+          b=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium
+          curl -sSLO "$b/${VOICE}.onnx"
+          curl -sSLO "$b/${VOICE}.onnx.json"
+      - name: Cache whisper.cpp
+        id: whisper
+        uses: actions/cache@v4
+        with:
+          path: whisper-cache
+          key: whisper-v1-${{ env.WHISPER_MODEL }}
+      - if: steps.whisper.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p whisper-cache
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp w
+          cmake -S w -B w/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
+          cmake --build w/build -j --config Release
+          cp "$(find w/build -name whisper-cli -type f | head -1)" whisper-cache/
+          curl -sSL -o "whisper-cache/${WHISPER_MODEL}" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${WHISPER_MODEL}"
+      - name: Ingest sensors and Telegram
+        run: |
+          mkdir -p inbox out
+          printf '%s' "$PAYLOAD" > "inbox/$(date +%s)-${EVENT}.json"
+          ./glue/tg_pull.sh
+          ./glue/stt.sh
+      - name: Orchestrate
+        run: ./bin/chrono-quine tick --inbox inbox --state state --out out
+      - name: Render map and voice
+        run: |
+          dot -Tsvg out/map.dot -o out/map.svg
+          dot -Tpng -Gdpi=150 out/map.dot -o out/map.png
+          ./glue/speak.sh out/report.txt out/voice.ogg
+      - name: Push to Telegram
+        run: ./glue/notify.sh out/report.txt out/map.png out/map.svg out/voice.ogg
+      - name: Commit state [skip ci]
+        run: |
+          git config user.name "chrono-quine-bot"
+          git config user.email "bot@chrono-quine.local"
+          git rev-parse HEAD > state/last_good
+          git add state reflex cipher/rules
+          git diff --cached --quiet && exit 0
+          git commit -m "tick ${GITHUB_RUN_NUMBER}: ${EVENT} [skip ci]"
+          git pull --rebase -q && git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ github.run_number }}
+          path: out/
+          retention-days: 7
+
+  rollback:
+    needs: verify
+    if: always() && needs.verify.result == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_CHAT: ${{ secrets.TG_CHAT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          if [ "$(git log -1 --pretty=%an)" = "chrono-quine-bot" ]; then
+            git config user.name chrono-quine-bot
+            git config user.email bot@chrono-quine.local
+            git revert --no-edit HEAD
+            git commit --amend -m "rollback: verify failed [skip ci]"
+            git push
+            curl -s "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" -d chat_id="${TG_CHAT}" -d text="Glyphwake: rolled back a failed mutation."
+          fi

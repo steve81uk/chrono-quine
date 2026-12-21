@@ -1,0 +1,13 @@
+target/
+_build/
+deps/
+inbox/*
+out/*
+state/glyph_seq.pl
+*.wav
+*.oga
+piper-cache/
+whisper-cache/
+w/
+bin/
+site/pkg/
