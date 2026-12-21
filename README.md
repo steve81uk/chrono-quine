@@ -12,6 +12,12 @@ Phone sensors are quantised into glyph tokens (still/walk/shake x dark/dim/brigh
 - Bash: glue/ (thin Telegram, TTS, STT glue)
 - JS: relay/worker.js (optional Telegram webhook relay only)
 
+## World data
+`glue/fetch.sh` takes the space weather from the [Yggdrasil observatory](https://github.com/steve81uk/yggdrasil-observatory)'s
+`data/space.json` (1 KB, `yggdrasil.space/1`), so Glyphwake reports the same Kp as the observatory and also gets solar
+wind, Bz, flare class, aurora odds and the closest asteroid in one request. If the digest is missing, malformed or more
+than three hours old it falls back to NOAA directly (`kp.src` says which). `SPACE_URL` overrides the address for testing.
+
 ## Secrets (Settings > Secrets and variables > Actions)
 - TG_TOKEN: bot token from @BotFather
 - TG_CHAT: your numeric chat id

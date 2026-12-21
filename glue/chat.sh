@@ -154,6 +154,8 @@ $(./glue/forecast.sh text)" ;;
       {
         echo "kp=$(jq -r '.kp.kp // empty' state/world.json 2>/dev/null)"
         echo "dp=$(jq -r '.dp // empty' state/world.json 2>/dev/null)"
+        echo "bz=$(jq -r '.sun.bz // empty' state/world.json 2>/dev/null)"
+        echo "storm=$(jq -r '.sun.storm // empty' state/world.json 2>/dev/null)"
         echo "aqi=$(jq -r '.air.aqi // empty' state/world.json 2>/dev/null)"
         echo "temp=$(jq -r '.wx.temp // empty' state/world.json 2>/dev/null)"
         echo "quakes=$(jq -r '.quakes.n // empty' state/world.json 2>/dev/null)"
