@@ -28,7 +28,9 @@ HELP="Glyphwake commands:
 /dream - Ebb dreams the next few moments
 /chart - temperature and pressure chart
 /toolbox - which languages I can use
-/brain - link to the brain report
+/brain - the brain report
+/face - see me (or /face dark)
+/health - how I am doing
 Anything else: just talk to me."
 
 for f in inbox/*.json; do
@@ -109,9 +111,8 @@ for f in inbox/*.json; do
     /forecast) say "$(./glue/forecast.sh text)" ;;
     /brief) say "$(./glue/brief.sh)" ;;
     /dash)
-      say "📊 Your dashboard: https://github.com/steve81uk/chrono-quine/blob/main/state/DASHBOARD.md
-It refreshes every run. Quick look:
-$(./glue/forecast.sh text)" ;;
+      d=$(head -c 3500 state/DASHBOARD.md 2>/dev/null)
+      say "${d:-No dashboard yet. It is built on every run.}" ;;
     /todo)
       [ -s state/todo.json ] || echo '[]' > state/todo.json
       if [ -n "$args" ]; then

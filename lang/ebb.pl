@@ -5,7 +5,8 @@
 # and decays with time unless the world keeps proving the rule right. Rules that fade away are forgotten.
 # "dream" runs the strongest rules forward to imagine the next few moments.
 use strict; use warnings;
-my ($seqf, $ebf, $impf, $posf, $logf) = @ARGV;
+my ($seqf, $ebf, $impf, $posf, $logf, $gravef) = @ARGV;
+$gravef //= "$ebf.graves";
 my $now = $ENV{EBB_NOW} // time;
 open my $fh, '<', $seqf or exit 0;
 my @h = split ' ', do { local $/; <$fh> };
@@ -42,18 +43,40 @@ if (open my $ef, '<', $ebf) {
   }
   close $ef;
 }
+my %graves;
+if (open my $gf, '<', $gravef) {
+  while (<$gf>) { chomp; if (/^(.+) ;; (\d+)$/) { $graves{$1} = $2 if $now - $2 < 30 * 86400 } }
+  close $gf;
+}
+sub buried { my $k = shift; return exists $graves{$k} && $now - $graves{$k} < 14 * 86400 }
 my $born = 0;
 if (open my $im, '<', $impf) {
   while (<$im>) {
     chomp; next if /^\s*(#|$)/;
     if (/^(.+?)\s*=>\s*(\S+)\s*$/) {
       my $r = { pat => [split ' ', $1], out => $2, w => 0.5, seen => $now, half => 72 };
-      unless ($rules{ key($r) }) { $rules{ key($r) } = $r; $born++ }
+      unless ($rules{ key($r) } || buried(key($r))) { $rules{ key($r) } = $r; $born++ }
     }
   }
   close $im;
 }
 
+# Ebb also conceives habits of its own from the most recent 150 moments (exact contexts, 70%+ consistent, at least 4 sightings)
+{
+  my @r = @h > 150 ? @h[-150 .. -1] : @h;
+  my %ctx;
+  for my $k (1 .. 2) { for my $t ($k - 1 .. $#r - 1) { $ctx{ join ' ', @r[$t - $k + 1 .. $t] }{ $r[$t + 1] }++ } }
+  for my $c (keys %ctx) {
+    my $total = 0; $total += $_ for values %{ $ctx{$c} };
+    next if $total < 4;
+    my ($best) = sort { $ctx{$c}{$b} <=> $ctx{$c}{$a} || $a cmp $b } keys %{ $ctx{$c} };
+    next if $ctx{$c}{$best} / $total < 0.7;
+    next if $best eq (split ' ', $c)[-1];
+    my $r = { pat => [split ' ', $c], out => $best, w => 0.4, seen => $now, half => 72 };
+    next if $rules{ key($r) } || buried(key($r));
+    $rules{ key($r) } = $r; $born++;
+  }
+}
 my $pos = 0;
 if (open my $pf, '<', $posf) { $pos = <$pf> // 0; chomp $pos; close $pf }
 $pos = 0 unless $pos =~ /^\d+$/ && $pos <= @h;
@@ -68,7 +91,7 @@ for my $t ($from .. $#h - 1) {
   }
 }
 my $forgot = 0;
-for my $k (keys %rules) { if (eff($rules{$k}) < 0.05) { delete $rules{$k}; $forgot++ } }
+for my $k (keys %rules) { if (eff($rules{$k}) < 0.05) { delete $rules{$k}; $graves{$k} = $now; $forgot++ } }
 my @sorted = sort { eff($b) <=> eff($a) || key($a) cmp key($b) } values %rules;
 @sorted = @sorted[0 .. 39] if @sorted > 40;
 
@@ -77,6 +100,7 @@ if (open my $wf, '>', $ebf) {
   printf $wf "%s ; w=%.3f ; seen=%d ; half=%dh\n", key($_), $_->{w}, $_->{seen}, $_->{half} for @sorted;
   close $wf;
 }
+if (open my $gf, '>', $gravef) { print $gf "$_ ;; $graves{$_}\n" for sort keys %graves; close $gf }
 if (open my $pf, '>', $posf) { print $pf scalar(@h), "\n"; close $pf }
 if (open my $lf, '>>', $logf) { printf $lf "{\"t\":%d,\"rules\":%d,\"born\":%d,\"forgot\":%d}\n", $now, scalar @sorted, $born, $forgot; close $lf }
 
@@ -86,7 +110,7 @@ sub dream_step {
   for my $r (@sorted) {
     next unless pmatch($hist, $r->{pat}, $#$hist);
     my $e = eff($r);
-    ($best, $conf) = ($r->{out}, $e) if $e > $conf;
+    ($best, $conf) = ($r->{out}, $e) if $e > $conf && $e >= 0.15;
   }
   return ($best, $conf);
 }
@@ -98,3 +122,4 @@ printf "Ebb remembers %d habits and forgot %d just now%s\n", scalar @sorted, $fo
 printf "Strongest habit: %s (strength %.2f)\n", key($sorted[0]), eff($sorted[0]) if @sorted;
 printf "Dream of the next 5 moments: %s\n", join(' -> ', @path);
 print "(Steps with no strong habit behind them simply repeat the last moment.)\n" if $lowest == 0;
+printf "Confidence in this dream: %s\n", $lowest >= 0.6 ? "high" : $lowest >= 0.3 ? "medium" : "low";

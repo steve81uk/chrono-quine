@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-echo "🧠 Brain report: https://github.com/steve81uk/chrono-quine/blob/main/state/BRAIN.md"
+if [ -s state/BRAIN.md ]; then head -c 3500 state/BRAIN.md; else echo "🧠 The brain report is not ready yet. It is built once an hour."; fi

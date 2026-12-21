@@ -77,6 +77,8 @@ jobs:
     env:
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT: ${{ secrets.TG_CHAT }}
+      STATE_KEY: ${{ secrets.STATE_KEY }}
+      GH_TOKEN: ${{ github.token }}
       EVENT: ${{ github.event_name }}
       PAYLOAD: ${{ toJson(github.event.client_payload) }}
     steps:
@@ -92,7 +94,11 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq ffmpeg cmake librsvg2-bin
-          chmod +x bin/chrono-quine glue/*.sh
+          chmod +x bin/chrono-quine glue/*.sh glue/cmd/*.sh brain/*.sh tests/*.sh
+      - name: Open the private vault
+        run: |
+          if [ -z "$STATE_KEY" ]; then echo "STATE_KEY is not set: private state will not be saved or published"; exit 0; fi
+          ./glue/vault.sh open || { echo "the vault would not open, stopping so nothing is overwritten"; exit 1; }
       - name: Cache Piper
         id: piper
         uses: actions/cache@v4
@@ -152,9 +158,14 @@ jobs:
       - name: Art and video
         continue-on-error: true
         run: ./glue/art.sh
+      - name: Hourly brain
+        continue-on-error: true
+        run: ./brain/hourly.sh
       - name: Friendly message
         continue-on-error: true
-        run: ./glue/friendly.sh > out/friendly.txt
+        run: |
+          ./glue/friendly.sh > out/friendly.txt
+          ./glue/style.sh > out/styled.html
       - name: Render map and voice
         run: |
           sudo dot -c || true
@@ -167,12 +178,19 @@ jobs:
           rep=out/report.txt
           [ -s out/friendly.txt ] && rep=out/friendly.txt
           ./glue/notify.sh "$rep" out/map.png "" out/voice.ogg
-      - name: Commit state [skip ci]
+      - name: Seal the vault and commit [skip ci]
         run: |
           git config user.name "chrono-quine-bot"
           git config user.email "bot@chrono-quine.local"
           git rev-parse HEAD > state/last_good
-          git add state reflex cipher/rules lang
+          if [ -n "$STATE_KEY" ]; then
+            ./glue/vault.sh seal || { echo "sealing failed, not committing"; exit 1; }
+            git rm -r -q --cached --ignore-unmatch state lang/rules.gs lang/ebb.eb lang/ebb.eb.graves
+            [ -f vault.gpg ] && git add vault.gpg
+          else
+            echo "no STATE_KEY: committing code changes only, no personal state"
+          fi
+          git add reflex cipher/rules lang
           git diff --cached --quiet && exit 0
           git commit -m "tick ${GITHUB_RUN_NUMBER}: ${EVENT} [skip ci]"
           for i in 1 2 3; do
@@ -180,12 +198,6 @@ jobs:
             sleep 3
           done
           echo "push failed after 3 tries"; exit 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: out-${{ github.run_number }}
-          path: out/
-          retention-days: 7
 
   rollback:
     needs: verify
