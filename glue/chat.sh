@@ -15,6 +15,8 @@ HELP="Glyphwake commands:
 /words - the vocabulary I coined
 /lang - what my rule language has learned
 /art - draw the constellation on the next run
+/quiet 23:00 08:30 - set quiet hours (/quiet off to stop)
+/snooze 8 - stay quiet for 8 hours (/snooze off to cancel)
 Anything else: just talk to me."
 
 for f in inbox/*.json; do
@@ -64,6 +66,34 @@ for f in inbox/*.json; do
     /art)
       touch state/want_art
       say "Noted. The constellation gets drawn on the next run." ;;
+    /quiet)
+      [ -s state/quiet.json ] || echo '{}' > state/quiet.json
+      if [ "$args" = "off" ]; then
+        jq -c '.on = false' state/quiet.json > state/quiet.tmp && mv state/quiet.tmp state/quiet.json
+        say "Quiet hours are off. I may message you at any time."
+      elif [ -z "$args" ]; then
+        say "Quiet hours: $(jq -r 'if .on == false then "off" else "on, from \(.start // "?") to \(.end // "?")" end' state/quiet.json). Change them with /quiet 23:00 08:30"
+      else
+        read -r qa qb <<< "$args"
+        if [[ "$qa" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ && "$qb" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+          jq -c --arg s "$qa" --arg e "$qb" '. + {on: true, start: $s, end: $e}' state/quiet.json > state/quiet.tmp && mv state/quiet.tmp state/quiet.json
+          say "Quiet hours set. I will stay silent from $qa to $qb and send one good-morning summary after."
+        else
+          say "Use two times like this: /quiet 23:00 08:30"
+        fi
+      fi ;;
+    /snooze)
+      [ -s state/quiet.json ] || echo '{}' > state/quiet.json
+      if [ "$args" = "off" ]; then
+        jq -c '.snooze_until = 0' state/quiet.json > state/quiet.tmp && mv state/quiet.tmp state/quiet.json
+        say "Snooze cancelled."
+      elif [[ "$args" =~ ^[0-9]+$ ]] && [ "$args" -ge 1 ] && [ "$args" -le 48 ]; then
+        until=$(( $(date +%s) + args * 3600 ))
+        jq -c --argjson u "$until" '.snooze_until = $u' state/quiet.json > state/quiet.tmp && mv state/quiet.tmp state/quiet.json
+        say "Snoozed. I will stay quiet until $(TZ=Europe/London date -d "@$until" +%H:%M)."
+      else
+        say "Tell me how many hours, from 1 to 48: /snooze 8"
+      fi ;;
     /*) say "Unknown command. Try /help" ;;
     *)
       jq -c --arg t "$args" '. as $v | ($t | ascii_downcase | [scan("[a-z]{4,}")] | map(select(. as $w | ["that","this","with","have","what","your","about","from","there","they","would","could","just","like","been","were","will","into","some","then","than","when","where"] | index($w) | not))) | reduce .[] as $w ($v; .[$w] = ((.[$w] // 0) + 1))' state/vocab.json > state/vocab.tmp && mv state/vocab.tmp state/vocab.json
