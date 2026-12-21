@@ -2,19 +2,40 @@
 <title>Glyphwake</title>
 <button id=go style="font-size:2em;padding:1em">Start Glyphwake</button>
 <p id=s></p>
+<p id=m>motion events: 0</p>
+<button id=t style="font-size:1.4em;padding:.6em">Send test packet</button>
+<button id=r style="font-size:1.4em;padding:.6em">Reset token</button>
+<pre id=o></pre>
 <script type=module>
 import init, { start } from "./pkg/bridge.js";
-const s = m => document.getElementById("s").textContent = m;
-document.getElementById("go").onclick = async () => {
+const $ = i => document.getElementById(i), R = "steve81uk/chrono-quine";
+let n = 0, c = 0;
+addEventListener("devicemotion", e => { const g = e.accelerationIncludingGravity; if (g && g.x != null) n++; });
+addEventListener("deviceorientationabsolute", () => c++);
+setInterval(() => { $("m").textContent = "motion events: " + n + " | compass events: " + c; }, 1000);
+const tok = () => localStorage.cq_pat || (localStorage.cq_pat = (prompt("GitHub fine-grained token (stored only on this phone)") || "").trim());
+$("go").onclick = async () => {
   try {
     await init();
-    const t = localStorage.cq_pat || prompt("GitHub fine-grained token (stored only on this phone)");
-    if (!t) return s("No token entered.");
-    localStorage.cq_pat = t;
-    start("steve81uk/chrono-quine", t);
+    const t = tok();
+    if (!t) return ($("s").textContent = "No token entered.");
+    start(R, t);
     try { await navigator.wakeLock.request("screen"); } catch (e) {}
-    document.getElementById("go").textContent = "Streaming. Keep this tab open.";
-    s("Sending a sensor packet every 5 minutes.");
-  } catch (e) { s("Error: " + e); }
+    $("go").textContent = "Streaming. Keep this tab open.";
+    $("s").textContent = "Sending a sensor packet every 5 minutes.";
+  } catch (e) { $("s").textContent = "Error: " + e; }
 };
+$("t").onclick = async () => {
+  const t = tok();
+  if (!t) return;
+  try {
+    const r = await fetch("https://api.github.com/repos/" + R + "/dispatches", {
+      method: "POST",
+      headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + t, "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
+      body: JSON.stringify({ event_type: "sensor", client_payload: { dev: "phone-web-test", accel: "0.10,0.20,9.80", hdg: null, lux: null, n: 1 } })
+    });
+    $("o").textContent = "GitHub replied HTTP " + r.status + (r.status === 204 ? " (OK, a heartbeat run should start)" : " (rejected)");
+  } catch (e) { $("o").textContent = "Network error: " + e; }
+};
+$("r").onclick = () => { localStorage.removeItem("cq_pat"); $("o").textContent = "Token cleared. Tap Start or Send test packet to enter it again."; };
 </script>
