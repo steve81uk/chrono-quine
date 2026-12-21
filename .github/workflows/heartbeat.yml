@@ -152,6 +152,9 @@ jobs:
       - name: Art and video
         continue-on-error: true
         run: ./glue/art.sh
+      - name: Friendly message
+        continue-on-error: true
+        run: ./glue/friendly.sh > out/friendly.txt
       - name: Render map and voice
         run: |
           sudo dot -c || true
@@ -160,7 +163,10 @@ jobs:
           dot -Kneato -Tpng -Gdpi=150 out/map.dot -o out/map.png || dot -Tpng -Gdpi=150 out/map.dot -o out/map.png
           ./glue/speak.sh out/report.txt out/voice.ogg
       - name: Push to Telegram
-        run: ./glue/notify.sh out/report.txt out/map.png out/map.svg out/voice.ogg
+        run: |
+          rep=out/report.txt
+          [ -s out/friendly.txt ] && rep=out/friendly.txt
+          ./glue/notify.sh "$rep" out/map.png "" out/voice.ogg
       - name: Commit state [skip ci]
         run: |
           git config user.name "chrono-quine-bot"
