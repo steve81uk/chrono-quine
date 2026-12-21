@@ -1,0 +1,7 @@
+200 https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json
+200 https://earthquake.usgs.gov/fdsnws/event/1/query
+200 https://eonet.gsfc.nasa.gov/api/v3/events
+200 https://api.open-meteo.com/v1/forecast
+200 https://air-quality-api.open-meteo.com/v1/air-quality
+200 https://environment.data.gov.uk/flood-monitoring/id/floods
+500 https://api.carbonintensity.org.uk/intensity
