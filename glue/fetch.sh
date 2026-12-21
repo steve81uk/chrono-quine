@@ -28,7 +28,7 @@ n() { local v; v=$(cat); if [ -n "$v" ]; then printf '%s' "$v"; else printf 'nul
 # Space weather: Yggdrasil's 1 KB digest first (one request, the same numbers the observatory shows),
 # NOAA directly if it is missing, malformed or more than three hours old.
 space=$(g "${SPACE_URL:-https://steve81uk.github.io/yggdrasil-observatory/data/space.json}" | jq -c --argjson now "$(date +%s)" 'select(.schema == "yggdrasil.space/1" and (.made // 0) > ($now - 10800))' 2>/dev/null | n)
-kp=$(printf '%s' "$space" | jq -c 'if . != null and .kp != null then {t: .kp.at, kp: .kp.now, src: "yggdrasil"} else empty end' 2>/dev/null | n)
+kp=$(printf '%s' "$space" | jq -c 'if . != null and .kp != null then {t: (.kp.nowcast_at // .kp.at), kp: (.kp.nowcast // .kp.now), src: (if .kp.nowcast != null then "yggdrasil-nowcast" else "yggdrasil" end)} else empty end' 2>/dev/null | n)
 if [ "$kp" = "null" ]; then
   kp=$(g https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json | jq -c '.[-1] | if type == "array" then {t: .[0], kp: (.[1] | tonumber)} else {t: .time_tag, kp: (.Kp | tonumber)} end | . + {src: "noaa"}' 2>/dev/null | n)
 fi
