@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: chrono-quine
@@ -32,11 +33,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           since=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
-          runs=$(gh run list --workflow heartbeat.yml --created ">=$since" --json databaseId --jq length)
+          runs=$(gh run list --workflow heartbeat.yml --created ">=$since" --json databaseId --jq length || echo 0)
           go=true
-          if [ "$runs" -gt 30 ]; then go=false; fi
+          if [ "${runs:-0}" -gt 30 ]; then go=false; fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "runs/hr=$runs go=$go" >> "$GITHUB_STEP_SUMMARY"
+          echo "runs/hr=${runs:-0} go=$go" >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: gate
@@ -100,11 +101,15 @@ jobs:
           key: piper-${{ env.PIPER_VER }}-${{ env.VOICE }}
       - if: steps.piper.outputs.cache-hit != 'true'
         run: |
-          mkdir -p piper-cache && cd piper-cache
-          curl -sSL "https://github.com/rhasspy/piper/releases/download/${PIPER_VER}/piper_linux_x86_64.tar.gz" | tar xz
-          b=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium
-          curl -sSLO "$b/${VOICE}.onnx"
-          curl -sSLO "$b/${VOICE}.onnx.json"
+          mkdir -p piper-cache
+          (
+            set -e
+            cd piper-cache
+            curl -fsSL "https://github.com/rhasspy/piper/releases/download/${PIPER_VER}/piper_linux_x86_64.tar.gz" | tar xz
+            b=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium
+            curl -fsSLO "$b/${VOICE}.onnx"
+            curl -fsSLO "$b/${VOICE}.onnx.json"
+          ) || { echo "piper setup failed, voice notes disabled"; rm -rf piper-cache; }
       - name: Cache whisper.cpp
         id: whisper
         uses: actions/cache@v4
@@ -114,11 +119,14 @@ jobs:
       - if: steps.whisper.outputs.cache-hit != 'true'
         run: |
           mkdir -p whisper-cache
-          git clone --depth 1 https://github.com/ggml-org/whisper.cpp w
-          cmake -S w -B w/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
-          cmake --build w/build -j --config Release
-          cp "$(find w/build -name whisper-cli -type f | head -1)" whisper-cache/
-          curl -sSL -o "whisper-cache/${WHISPER_MODEL}" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${WHISPER_MODEL}"
+          (
+            set -e
+            git clone --depth 1 https://github.com/ggml-org/whisper.cpp w
+            cmake -S w -B w/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
+            cmake --build w/build -j --config Release
+            cp "$(find w/build -name whisper-cli -type f | head -1)" whisper-cache/
+            curl -fsSL -o "whisper-cache/${WHISPER_MODEL}" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${WHISPER_MODEL}"
+          ) || { echo "whisper setup failed, voice replies disabled"; rm -rf whisper-cache; }
       - name: Ingest sensors and Telegram
         run: |
           mkdir -p inbox out

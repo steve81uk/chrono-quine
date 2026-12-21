@@ -116,27 +116,27 @@ fn run_cmd(cmd: &mut Command) -> String {
 pub fn dot(seq: &[String]) -> String {
     let tail = &seq[seq.len().saturating_sub(300)..];
     let mut out = String::new();
-    out.push_str(r#"digraph G {
+    out.push_str(r##"digraph G {
   bgcolor="#05060f"; layout=neato; overlap=false;
   node [shape=circle, style=filled, fillcolor="#ffd966", color="#ffd966", width=0.15, fixedsize=true, label="", fontcolor="#9fb4ff", fontsize=9];
   edge [color="#4a5a9a", arrowsize=0.5];
-"#);
+"##);
     if tail.is_empty() {
-        out.push_str(r#"  "awaiting_first_packet" [xlabel="awaiting first sensor packet"];
-"#);
+        out.push_str(r##"  "awaiting_first_packet" [xlabel="awaiting first sensor packet"];
+"##);
     }
     let nodes: BTreeSet<&String> = tail.iter().collect();
     for g in nodes {
-        out.push_str(&format!(r#"  "{}" [xlabel="{}"];
-"#, g, g));
+        out.push_str(&format!(r##"  "{}" [xlabel="{}"];
+"##, g, g));
     }
     let mut edges: BTreeMap<(String, String), u32> = BTreeMap::new();
     for w in tail.windows(2) {
         *edges.entry((w[0].clone(), w[1].clone())).or_insert(0) += 1;
     }
     for ((a, b), c) in edges {
-        out.push_str(&format!(r#"  "{}" -> "{}" [penwidth={:.1}];
-"#, a, b, 0.5 + (c as f64).ln()));
+        out.push_str(&format!(r##"  "{}" -> "{}" [penwidth={:.1}];
+"##, a, b, 0.5 + (c as f64).ln()));
     }
     out.push_str("}");
     out.push_str(NL);
@@ -169,7 +169,9 @@ fn tick(a: &[String]) -> Result<(), String> {
         if let Some(g) = glyph(&v) {
             fresh.push(g);
         } else if let Some(s) = v.get("text").and_then(|x| x.as_str()) {
-            heard.push(s.chars().take(200).collect());
+            if !s.is_empty() {
+                heard.push(s.chars().take(200).collect());
+            }
         }
     }
 
@@ -278,5 +280,11 @@ mod tests {
     #[test]
     fn dot_handles_empty() {
         assert!(dot(&[]).contains("awaiting"));
+    }
+
+    #[test]
+    fn dot_has_edges() {
+        let s = vec!["a".to_string(), "b".to_string(), "a".to_string()];
+        assert!(dot(&s).contains("->"));
     }
 }

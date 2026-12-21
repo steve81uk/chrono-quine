@@ -1,0 +1,38 @@
+name: telegram-webhook
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: info, set or delete
+        type: choice
+        options: [info, set, delete]
+        default: info
+      url:
+        description: Relay Worker URL (only for set)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  hook:
+    runs-on: ubuntu-latest
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_SECRET: ${{ secrets.TG_SECRET }}
+      ACTION: ${{ inputs.action }}
+      URL: ${{ inputs.url }}
+    steps:
+      - run: |
+          api="https://api.telegram.org/bot${TG_TOKEN}"
+          case "$ACTION" in
+            set)
+              curl -sS "$api/setWebhook" --data-urlencode "url=${URL}" --data-urlencode "secret_token=${TG_SECRET}" --data-urlencode 'allowed_updates=["message"]' | jq '{ok, description}'
+              ;;
+            delete)
+              curl -sS "$api/deleteWebhook" | jq '{ok, description}'
+              ;;
+          esac
+          curl -sS "$api/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
