@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -uo pipefail
+[ -n "${TG_TOKEN:-}" ] && [ -n "${TG_CHAT:-}" ] || exit 0
+mkdir -p state out
+[ -s state/vocab.json ] || echo '{}' > state/vocab.json
+[ -s state/persona.json ] || echo '{"msgs":0,"style":"auto"}' > state/persona.json
+say() { curl -sS -o /dev/null "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=$1"; }
+
+HELP="Glyphwake commands:
+/home <place> - set your home for local data
+/world - sky, quakes, weather, air, grid
+/status - glyph count and last tick
+/mood <text> - log how you feel
+/style oracle|deadpan|pirate|telegraph|auto
+Anything else: just talk to me."
+
+for f in inbox/*.json; do
+  [ -e "$f" ] || continue
+  text=$(jq -r 'select(.accel == null) | .text // empty' "$f" 2>/dev/null)
+  [ -n "$text" ] || continue
+  case "$text" in "(voice note"*) continue ;; esac
+  cmd=""; args="$text"
+  case "$text" in
+    /*) cmd=${text%% *}; cmd=${cmd%%@*}; args=""; [ "$cmd" != "$text" ] && args=${text#* } ;;
+  esac
+  case "$cmd" in
+    /start|/help) say "$HELP" ;;
+    /home)
+      if [ -z "$args" ]; then say "Tell me a place, for example: /home Leeds"; continue; fi
+      q=$(jq -rn --arg s "$args" '$s | @uri')
+      r=$(curl -fsS --max-time 15 "https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1" 2>/dev/null)
+      name=$(echo "$r" | jq -r '.results[0].name // empty' 2>/dev/null)
+      if [ -n "$name" ]; then
+        echo "$r" | jq -c '.results[0] | {name: .name, region: .admin1, cc: .country_code, lat: .latitude, lon: .longitude}' > state/home.json
+        FORCE=1 ./glue/fetch.sh > /dev/null 2>&1
+        say "Home set to $name. Local data is flowing. Try /world."
+      else
+        say "I could not find '$args'. Try a nearby town."
+      fi ;;
+    /world) say "$(./glue/world.sh)" ;;
+    /status)
+      total=$(wc -w < state/glyph_seq.txt 2>/dev/null || echo 0)
+      last=$(tail -n 1 state/ledger.ndjson 2>/dev/null)
+      say "Glyphs recorded: ${total}. Last tick: ${last:-none yet}." ;;
+    /mood|/note)
+      jq -nc --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg m "$args" '{t: $t, note: $m}' >> state/checkins.ndjson
+      say "Logged. I will remember." ;;
+    /style)
+      case "$args" in
+        oracle|deadpan|pirate|telegraph|auto)
+          jq -c --arg s "$args" '.style = $s' state/persona.json > state/persona.tmp && mv state/persona.tmp state/persona.json
+          say "Style set to $args." ;;
+        *) say "Styles: oracle, deadpan, pirate, telegraph, auto" ;;
+      esac ;;
+    /*) say "Unknown command. Try /help" ;;
+    *)
+      jq -c --arg t "$args" '. as $v | ($t | ascii_downcase | [scan("[a-z]{4,}")] | map(select(. as $w | ["that","this","with","have","what","your","about","from","there","they","would","could","just","like","been","were","will","into","some","then","than","when","where"] | index($w) | not))) | reduce .[] as $w ($v; .[$w] = ((.[$w] // 0) + 1))' state/vocab.json > state/vocab.tmp && mv state/vocab.tmp state/vocab.json
+      msgs=$(jq -r '.msgs // 0' state/persona.json)
+      style=$(jq -r '.style // "auto"' state/persona.json)
+      top=$(jq -r 'to_entries | sort_by(-.value) | .[0:5] | map(.key) | join(",")' state/vocab.json)
+      {
+        echo "kp=$(jq -r '.kp.kp // empty' state/world.json 2>/dev/null)"
+        echo "dp=$(jq -r '.dp // empty' state/world.json 2>/dev/null)"
+        echo "aqi=$(jq -r '.air.aqi // empty' state/world.json 2>/dev/null)"
+        echo "temp=$(jq -r '.wx.temp // empty' state/world.json 2>/dev/null)"
+        echo "quakes=$(jq -r '.quakes.n // empty' state/world.json 2>/dev/null)"
+        echo "msgs=$msgs"
+        echo "style=$style"
+        echo "words=$top"
+      } > out/ctx.txt
+      reply=$(lua5.4 reflex/persona/voice.lua out/ctx.txt "$args" 2>/dev/null)
+      say "${reply:-...the glyphs are silent.}"
+      jq -c '.msgs += 1' state/persona.json > state/persona.tmp && mv state/persona.tmp state/persona.json ;;
+  esac
+done
+exit 0

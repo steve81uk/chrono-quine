@@ -133,10 +133,19 @@ jobs:
           printf '%s' "$PAYLOAD" > "inbox/$(date +%s)-${EVENT}.json"
           ./glue/tg_pull.sh
           ./glue/stt.sh
+      - name: World fetch and chat
+        continue-on-error: true
+        run: |
+          ./glue/fetch.sh
+          ./glue/chat.sh
       - name: Precompile hypotheses quietly
         run: cd hypotheses && mix compile --quiet
       - name: Orchestrate
         run: ./bin/chrono-quine tick --inbox inbox --state state --out out
+      - name: Append world summary
+        continue-on-error: true
+        run: |
+          { echo; echo "-- world --"; ./glue/world.sh; } >> out/report.txt
       - name: Render map and voice
         run: |
           sudo dot -c || true
