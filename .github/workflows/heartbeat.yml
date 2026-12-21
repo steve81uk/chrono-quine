@@ -137,8 +137,10 @@ jobs:
         run: ./bin/chrono-quine tick --inbox inbox --state state --out out
       - name: Render map and voice
         run: |
-          dot -Tsvg out/map.dot -o out/map.svg
-          dot -Tpng -Gdpi=150 out/map.dot -o out/map.png
+          sudo dot -c || true
+          sed -i 's/layout=neato; //' out/map.dot
+          dot -Kneato -Tsvg out/map.dot -o out/map.svg || dot -Tsvg out/map.dot -o out/map.svg
+          dot -Kneato -Tpng -Gdpi=150 out/map.dot -o out/map.png || dot -Tpng -Gdpi=150 out/map.dot -o out/map.png
           ./glue/speak.sh out/report.txt out/voice.ogg
       - name: Push to Telegram
         run: ./glue/notify.sh out/report.txt out/map.png out/map.svg out/voice.ogg

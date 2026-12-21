@@ -14,4 +14,4 @@ serde_json = "1"
 
 [dependencies.web-sys]
 version = "=0.3.77"
-features = ["Window", "Headers", "Request", "RequestInit", "Response", "DeviceMotionEvent", "DeviceMotionEventAcceleration", "DeviceOrientationEvent"]
+features = ["Window", "Headers", "Request", "RequestInit", "Response", "DeviceMotionEvent", "DeviceAcceleration", "DeviceOrientationEvent"]
