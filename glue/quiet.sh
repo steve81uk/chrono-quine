@@ -33,5 +33,6 @@ case "$mode" in
     if [ "$n" -gt 0 ]; then
       echo "☀️ Good morning! I kept quiet while you rested and ran $n checks in the meantime. Here is where things stand now."
       rm -f state/held_count state/held_since
+      [ -x glue/brief.sh ] && ./glue/brief.sh
     fi ;;
 esac

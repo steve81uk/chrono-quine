@@ -17,6 +17,13 @@ HELP="Glyphwake commands:
 /art - draw the constellation on the next run
 /quiet 23:00 08:30 - set quiet hours (/quiet off to stop)
 /snooze 8 - stay quiet for 8 hours (/snooze off to cancel)
+/forecast - the next 12 hours
+/brief - your day at a glance
+/dash - link to your dashboard
+/todo <text> - add a to-do (just /todo to list)
+/done <number> - tick one off
+/remind 18:30 <text> or /remind 2h <text> - set a reminder
+/reminders - list reminders
 Anything else: just talk to me."
 
 for f in inbox/*.json; do
@@ -45,8 +52,8 @@ for f in inbox/*.json; do
     /world) say "$(./glue/world.sh)" ;;
     /status)
       total=$(wc -w < state/glyph_seq.txt 2>/dev/null || echo 0)
-      last=$(tail -n 1 state/ledger.ndjson 2>/dev/null)
-      say "Glyphs recorded: ${total}. Last tick: ${last:-none yet}." ;;
+      last=$(tr ' ' '\n' < state/glyph_seq.txt 2>/dev/null | grep . | tail -n 1)
+      say "I have noted ${total} moments so far. The latest one was ${last:-none yet}. Send /dash for the full picture." ;;
     /mood|/note)
       jq -nc --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg m "$args" '{t: $t, note: $m}' >> state/checkins.ndjson
       say "Logged. I will remember." ;;
@@ -94,6 +101,50 @@ for f in inbox/*.json; do
       else
         say "Tell me how many hours, from 1 to 48: /snooze 8"
       fi ;;
+    /forecast) say "$(./glue/forecast.sh text)" ;;
+    /brief) say "$(./glue/brief.sh)" ;;
+    /dash)
+      say "📊 Your dashboard: https://github.com/steve81uk/chrono-quine/blob/main/state/DASHBOARD.md
+It refreshes every run. Quick look:
+$(./glue/forecast.sh text)" ;;
+    /todo)
+      [ -s state/todo.json ] || echo '[]' > state/todo.json
+      if [ -n "$args" ]; then
+        jq -c --arg t "$args" '(map(.id) | max // 0) as $m | . + [{id: ($m + 1), text: $t}]' state/todo.json > state/todo.tmp && mv state/todo.tmp state/todo.json
+        say "Added to your list: $args"
+      else
+        say "$(jq -r 'if length == 0 then "Your list is empty. Add one with /todo buy milk" else "📝 To-do:\n" + (map("\(.id). \(.text)") | join("\n")) end' state/todo.json)"
+      fi ;;
+    /done)
+      [ -s state/todo.json ] || echo '[]' > state/todo.json
+      if [[ "$args" =~ ^[0-9]+$ ]] && [ "$(jq --argjson n "$args" 'map(select(.id == $n)) | length' state/todo.json)" -gt 0 ]; then
+        t=$(jq -r --argjson n "$args" '.[] | select(.id == $n) | .text' state/todo.json)
+        jq -c --argjson n "$args" 'map(select(.id != $n))' state/todo.json > state/todo.tmp && mv state/todo.tmp state/todo.json
+        say "Done: $t. Nicely done!"
+      else
+        say "Tell me the number from your list, like /done 2"
+      fi ;;
+    /remind)
+      read -r rw rrest <<< "$args"
+      rdue=""
+      rnow=$(date +%s)
+      case "$rw" in
+        *h) [[ "${rw%h}" =~ ^[0-9]+$ ]] && rdue=$(( rnow + ${rw%h} * 3600 )) ;;
+        *m) [[ "${rw%m}" =~ ^[0-9]+$ ]] && rdue=$(( rnow + ${rw%m} * 60 )) ;;
+        *:*)
+          if [[ "$rw" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+            rdue=$(TZ=Europe/London date -d "today $rw" +%s)
+            [ "$rdue" -le "$rnow" ] && rdue=$(TZ=Europe/London date -d "tomorrow $rw" +%s)
+          fi ;;
+      esac
+      if [ -n "$rdue" ] && [ -n "${rrest:-}" ]; then
+        jq -nc --argjson d "$rdue" --arg t "$rrest" '{due: $d, text: $t}' >> state/reminders.ndjson
+        say "⏰ Reminder set for $(TZ=Europe/London date -d "@$rdue" '+%a %H:%M'): $rrest"
+      else
+        say "Try /remind 18:30 call mum or /remind 2h stretch"
+      fi ;;
+    /reminders)
+      if [ -s state/reminders.ndjson ]; then say "$(TZ=Europe/London jq -r '"⏰ \(.due | strflocaltime("%a %H:%M")) \(.text)"' state/reminders.ndjson)"; else say "No reminders set. Try /remind 18:30 call mum"; fi ;;
     /*) say "Unknown command. Try /help" ;;
     *)
       jq -c --arg t "$args" '. as $v | ($t | ascii_downcase | [scan("[a-z]{4,}")] | map(select(. as $w | ["that","this","with","have","what","your","about","from","there","they","would","could","just","like","been","were","will","into","some","then","than","when","where"] | index($w) | not))) | reduce .[] as $w ($v; .[$w] = ((.[$w] // 0) + 1))' state/vocab.json > state/vocab.tmp && mv state/vocab.tmp state/vocab.json

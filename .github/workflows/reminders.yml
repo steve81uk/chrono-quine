@@ -1,0 +1,37 @@
+name: reminders
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chrono-quine-reminders
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-24.04
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_CHAT: ${{ secrets.TG_CHAT }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send due reminders
+        run: |
+          [ -s state/reminders.ndjson ] || { echo "no reminders, nothing to do"; exit 0; }
+          chmod +x glue/*.sh
+          ./glue/remind.sh
+          git config user.name "chrono-quine-reminders"
+          git config user.email "reminders@chrono-quine.local"
+          git add state/reminders.ndjson
+          git diff --cached --quiet && exit 0
+          git commit -m "reminders: sent due items [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -q && git push && exit 0
+            sleep 3
+          done
+          echo "push failed after 3 tries"; exit 1

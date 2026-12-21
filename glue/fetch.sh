@@ -18,7 +18,7 @@ fi
 : > state/fetch_status.txt
 g() {
   local out code
-  out=$(curl -sS --max-time 20 --retry 2 --retry-delay 3 -w '\n%{http_code}' "$1" 2>/dev/null) || out=$'\n000'
+  out=$(curl -sS --max-time 20 --retry 2 --retry-delay 3 -A "chrono-quine/1.0 (github.com/steve81uk/chrono-quine)" -H "Accept: application/json" -w '\n%{http_code}' "$1" 2>/dev/null) || out=$'\n000'
   code=${out##*$'\n'}
   echo "$code ${1%%\?*}" >> state/fetch_status.txt
   [ "$code" = "200" ] && printf '%s' "${out%$'\n'*}"
