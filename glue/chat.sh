@@ -24,6 +24,11 @@ HELP="Glyphwake commands:
 /done <number> - tick one off
 /remind 18:30 <text> or /remind 2h <text> - set a reminder
 /reminders - list reminders
+/insights - what my database and maths found
+/dream - Ebb dreams the next few moments
+/chart - temperature and pressure chart
+/toolbox - which languages I can use
+/brain - link to the brain report
 Anything else: just talk to me."
 
 for f in inbox/*.json; do
@@ -145,7 +150,9 @@ $(./glue/forecast.sh text)" ;;
       fi ;;
     /reminders)
       if [ -s state/reminders.ndjson ]; then say "$(TZ=Europe/London jq -r '"⏰ \(.due | strflocaltime("%a %H:%M")) \(.text)"' state/reminders.ndjson)"; else say "No reminders set. Try /remind 18:30 call mum"; fi ;;
-    /*) say "Unknown command. Try /help" ;;
+    /*)
+      c=${cmd#/}
+      if [[ "$c" =~ ^[a-z]+$ ]] && [ -f "glue/cmd/$c.sh" ]; then say "$(bash "glue/cmd/$c.sh" "$args")"; else say "Unknown command. Try /help"; fi ;;
     *)
       jq -c --arg t "$args" '. as $v | ($t | ascii_downcase | [scan("[a-z]{4,}")] | map(select(. as $w | ["that","this","with","have","what","your","about","from","there","they","would","could","just","like","been","were","will","into","some","then","than","when","where"] | index($w) | not))) | reduce .[] as $w ($v; .[$w] = ((.[$w] // 0) + 1))' state/vocab.json > state/vocab.tmp && mv state/vocab.tmp state/vocab.json
       msgs=$(jq -r '.msgs // 0' state/persona.json)
