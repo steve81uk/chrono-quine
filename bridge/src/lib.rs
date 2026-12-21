@@ -72,7 +72,7 @@ pub fn start(repo: String, token: String) -> Result<(), JsValue> {
             let _ = post(&w, &r, &t, &body).await;
         });
     });
-    win.set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 60_000)?;
+    win.set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), 300_000)?;
     tick.forget();
     Ok(())
 }
