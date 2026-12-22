@@ -1,10 +1,12 @@
-name: Sync Constellation Verified State
+name: Sync Constellation Verified State & Self-Tests
 
 on:
   schedule:
     # Run 15 minutes after constellation's 6-hourly loop
     - cron: "32 */6 * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
@@ -26,21 +28,25 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Run glue self-tests (tests/smoke.sh)
+        run: bash tests/smoke.sh
+
       - name: Pull and verify Constellation world state (fail-closed)
-        run: bash glue/constellation_sync.sh state/verified_state.json
+        run: bash glue/constellation_sync.sh world/verified_state.json
 
       - name: Verify dragonfly.js consumes verified state and fails closed on tampered state
         run: bash tests/verified_state.sh
 
       - name: Commit verified world state [skip ci]
+        if: github.event_name != 'pull_request'
         run: |
           git config user.name "chrono-quine-bot[bot]"
           git config user.email "chrono-quine-bot@users.noreply.github.com"
-          git add state/verified_state.json
+          git add world/verified_state.json
           if git diff --cached --quiet; then
             echo "No verified state changes."
             exit 0
           fi
-          rmx=$(jq -r '.provenance.rmx_sha256[0:12]' state/verified_state.json)
+          rmx=$(jq -r '.provenance.rmx_sha256[0:12]' world/verified_state.json)
           git commit -m "sync: constellation verified world state (${rmx}) [skip ci]"
           git push

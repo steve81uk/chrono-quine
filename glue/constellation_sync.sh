@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Fetch verified world state from steve81uk/constellation (fail-closed).
-# World data only: personal state stays inside vault.gpg sealed with STATE_KEY.
+# Fetch verified public world state from steve81uk/constellation (fail-closed).
+# Stored under world/ (public), cleanly separated from state/ which glue/vault.sh seals into vault.gpg with STATE_KEY.
 set -euo pipefail
 URL="${CONSTELLATION_STATE_URL:-https://raw.githubusercontent.com/steve81uk/constellation/main/state/verified_state.json}"
-OUT="${1:-state/verified_state.json}"
+OUT="${1:-world/verified_state.json}"
 mkdir -p "$(dirname "$OUT")"
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT

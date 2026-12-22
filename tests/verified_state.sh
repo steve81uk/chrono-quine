@@ -8,8 +8,8 @@ trap 'rm -rf "$T"' EXIT
 node glue/dragonfly.js "$T/legacy" 64 2 calm 1 0
 head -c 8 "$T/legacy.png" | od -An -tx1 | grep -q "89 50 4e 47"
 
-# 2. Verified state invocation (use state/verified_state.json if present, else fixture)
-STATE_FILE="state/verified_state.json"
+# 2. Verified state invocation (use world/verified_state.json if present, else fixture)
+STATE_FILE="world/verified_state.json"
 if [ ! -s "$STATE_FILE" ]; then
   STATE_FILE="$T/fixture_verified.json"
   cat > "$STATE_FILE" <<'JSON'
