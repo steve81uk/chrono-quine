@@ -30,6 +30,7 @@ HELP="Glyphwake commands:
 /toolbox - which languages I can use
 /brain - the brain report
 /face - see me (or /face dark)
+/sky - tonight's Sky Song and punched card from Constellation
 /health - how I am doing
 Anything else: just talk to me."
 

@@ -65,6 +65,7 @@ jobs:
       - run: cd hypotheses && mix test
       - run: swipl -q -g run_tests -t halt cipher/tests/core.plt
       - run: for f in reflex/active/*.lua; do luac5.4 -p "$f"; done
+      - run: bash tests/steady.sh
       - uses: actions/upload-artifact@v4
         with:
           name: core-bin
@@ -78,6 +79,7 @@ jobs:
       TG_TOKEN: ${{ secrets.TG_TOKEN }}
       TG_CHAT: ${{ secrets.TG_CHAT }}
       STATE_KEY: ${{ secrets.STATE_KEY }}
+      CONSTELLATION_URL: ${{ vars.CONSTELLATION_URL }}
       GH_TOKEN: ${{ github.token }}
       EVENT: ${{ github.event_name }}
       PAYLOAD: ${{ toJson(github.event.client_payload) }}

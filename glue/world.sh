@@ -6,7 +6,8 @@ j() { jq -r "$1" "$W" 2>/dev/null; }
 kp=$(j '.kp.kp // empty')
 if [ -n "$kp" ]; then
   mood=$(awk -v k="$kp" 'BEGIN { print (k >= 5) ? "stormy, so keep an eye out for aurora" : (k >= 4) ? "a little unsettled" : "calm" }')
-  echo "🌌 Space weather: $mood (Kp $kp out of 9)"
+  steady=$(jq -r 'select(.level) | "\(.kp) (\(.level) since \(.since | strftime("%H:%M UTC")))"' state/steady.json 2>/dev/null)
+  echo "🌌 Space weather: $mood (Kp $kp out of 9${steady:+; settled Kp $steady})"
 fi
 if [ -n "$(j '.sun.wind // empty')" ]; then
   bz=$(j '.sun.bz // empty')
