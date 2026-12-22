@@ -6,32 +6,28 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: chrono-quine-reminders
-  cancel-in-progress: false
+  contents: read
+  actions: write
 
 jobs:
-  remind:
+  check:
     runs-on: ubuntu-24.04
     env:
-      TG_TOKEN: ${{ secrets.TG_TOKEN }}
-      TG_CHAT: ${{ secrets.TG_CHAT }}
+      STATE_KEY: ${{ secrets.STATE_KEY }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Send due reminders
+      - name: Look for due reminders
         run: |
-          [ -s state/reminders.ndjson ] || { echo "no reminders, nothing to do"; exit 0; }
+          [ -n "$STATE_KEY" ] && [ -f vault.gpg ] || { echo "no vault yet"; exit 0; }
           chmod +x glue/*.sh
-          ./glue/remind.sh
-          git config user.name "chrono-quine-reminders"
-          git config user.email "reminders@chrono-quine.local"
-          git add state/reminders.ndjson
-          git diff --cached --quiet && exit 0
-          git commit -m "reminders: sent due items [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase --autostash -q && git push && exit 0
-            sleep 3
-          done
-          echo "push failed after 3 tries"; exit 1
+          ./glue/vault.sh open > /dev/null || { echo "vault would not open"; exit 0; }
+          [ -s state/reminders.ndjson ] || { echo "no reminders set"; exit 0; }
+          now=$(date +%s)
+          due=$(jq -s --argjson n "$now" '[.[] | select(.due <= $n)] | length' state/reminders.ndjson 2>/dev/null || echo 0)
+          if [ "${due:-0}" -gt 0 ] && ! ./glue/quiet.sh check; then
+            echo "a reminder is due, waking the heartbeat"
+            gh workflow run heartbeat.yml
+          else
+            echo "nothing due right now"
+          fi

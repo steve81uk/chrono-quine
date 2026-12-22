@@ -11,3 +11,7 @@ whisper-cache/
 w/
 bin/
 site/pkg/
+state/
+lang/rules.gs
+lang/ebb.eb
+lang/ebb.eb.graves
