@@ -1,29 +1,36 @@
 # Chrono-Quine
 
-Self-healing polyglot project that runs on GitHub Actions. Telegram persona: Glyphwake.
+A friendly pocket companion that runs free on GitHub Actions and talks to you on Telegram. Its persona is **Glyphwake**, a small painted dragonfly that grows and changes mood with your data.
 
-Phone sensors are quantised into glyph tokens (still/walk/shake x dark/dim/bright x compass octant). Prolog tests whether the stream has structure beyond a shuffled null, the same method applied to Linear A and Voynich seed corpora. Elixir runs hypothesis branches in parallel, Lua holds hot-swappable reflexes, Rust supervises and guards mutations.
+## What it does
+- Turns phone sensor readings into glyph tokens and checks for structure beyond a shuffled null (Prolog, same method used on Linear A and Voynich seed corpora).
+- Pulls public world data: space weather, earthquakes, NASA events, local weather, air quality, flood notices, UK grid carbon.
+- Sends a friendly Telegram summary, voice notes, a glyph constellation image and video, an hourly brain report and charts.
+- Sleep mode (/quiet 23:00 08:30): messages are held overnight and sent as one morning summary.
+- Reminders, to-dos, forecasts and a daily brief.
+
+## Glyphwake the dragonfly
+A painted-3D character drawn by glue/dragonfly.js: toon shading, anime outlines, oil-paint brush filter. It has four growth stages (nymph, fledgling, dragonfly, elder) and six moods (calm, happy, sleepy, stormy, rainy, lonely) driven by moments recorded, space weather, air pressure, the clock and how long you have been quiet. Send /face for a picture and a short flying clip, or /face happy to pick a mood. It also arrives once a day. Drop your own paintings in art/ and they replace the built-in drawing (see art/README.md).
 
 ## Languages
-- Rust: core/ (orchestrator, guards) and bridge/ (WASM sensor page)
-- Elixir: hypotheses/
-- Prolog: cipher/
-- Lua: reflex/
-- Bash: glue/ (thin Telegram, TTS, STT glue)
-- JS: relay/worker.js (optional Telegram webhook relay only)
+- Rust: core/ orchestrator and guards, bridge/ WASM sensor page
+- Elixir: hypotheses/ parallel branches
+- Prolog: cipher/ structure tests
+- Lua: reflex/ hot-swappable reflexes
+- JavaScript (Node): glue/dragonfly.js and glue/art.js renderers
+- Bash, AWK, Perl, Julia, SQLite, gnuplot: glue/, brain/
+- Ebb and Glyphscript: lang/ small project languages
 
-## Secrets (Settings > Secrets and variables > Actions)
-- TG_TOKEN: bot token from @BotFather
-- TG_CHAT: your numeric chat id
-- TG_SECRET: only for webhook mode (random string)
+## Secrets
+TG_TOKEN, TG_CHAT and STATE_KEY (Settings > Secrets and variables > Actions). TG_SECRET only for webhook mode. Never commit them.
 
-## Workflows
-- heartbeat: cron every 30 min, plus repository_dispatch (sensor, user_msg, evolve). gate -> verify -> tick, with automatic rollback.
-- pages: builds the Rust WASM sensor page to GitHub Pages (run manually once).
-- telegram-webhook: set, check or delete the Telegram webhook.
-
-## Safety
+## Safety and privacy
 - No push trigger, so commits cannot loop. State commits carry [skip ci].
-- Hourly run cap in the gate job.
-- Self-mutation allowed only under reflex/ and cipher/rules/.
-- Never commit tokens.
+- Hourly run cap. Self-mutation only under reflex/ and cipher/rules/, with rollback if verify fails.
+- Personal state is encrypted in vault.gpg.
+
+## Docs
+- [Run your own](docs/SELF_HOSTING.md)
+- [Plan and status](docs/PLAN.md)
+- [Painted art guide](art/README.md)
+- [Aim](AIM.md)
