@@ -10,6 +10,7 @@ mkdir -p inbox state
 # only accept messages from the owner chat
 echo "$resp" | jq -c --arg chat "${TG_CHAT:-}" '.result[] | select((.message.chat.id | tostring) == $chat)' | while read -r u; do
   id=$(echo "$u" | jq -r .update_id)
+  date +%s > state/last_msg
   text=$(echo "$u" | jq -r '.message.text // empty')
   fid=$(echo "$u" | jq -r '.message.voice.file_id // empty')
   if [ -n "$text" ]; then
