@@ -2,7 +2,7 @@
 // usage: node dragonfly.js <outprefix> <size> <stage 0-3> <mood> <frames> <moments> [--state <verified_state.json>] [--require-verified]
 const fs = require('fs'), zlib = require('zlib');
 const rawArgs = process.argv.slice(2), pos = [];
-let statePath = process.env.VERIFIED_STATE_FILE || '', requireVerified = false;
+let statePath = process.env.VERIFIED_STATE_FILE || (fs.existsSync('world/verified_state.json') ? 'world/verified_state.json' : ''), requireVerified = false;
 for (let i = 0; i < rawArgs.length; i++) {
   if (rawArgs[i] === '--state' && i + 1 < rawArgs.length) { statePath = rawArgs[++i]; }
   else if (rawArgs[i] === '--require-verified') { requireVerified = true; }
