@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 ./glue/pet.sh || true
+./glue/sky.sh || true
 ./glue/quiet.sh check && exit 0
 S=state/glyph_seq.txt
 [ -s "$S" ] || exit 0

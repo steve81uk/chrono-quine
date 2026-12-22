@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Glyphwake the dragonfly. Chooses a growth stage and a mood from your data, paints it, sends it to Telegram.
 set -uo pipefail
+# keep the steady Kp current every tick, even when nothing is drawn (Ronin-style drift + hysteresis)
+node glue/steady.js state/world.json state/steady.json > /dev/null 2>&1 || true
 ./glue/quiet.sh check && exit 0
 now=$(date +%s)
 last=$(cat state/last_pet 2>/dev/null || echo 0)
@@ -17,6 +19,11 @@ stage=0
 Wj=state/world.json
 num() { jq -r "$1 // 0" "$Wj" 2>/dev/null | head -n 1; }
 kp=$(num '.kp.kp'); dp=$(num '.dp'); aqi=$(num '.air.aqi')
+# the mood follows the steady Kp and its storm level, not one live reading (the 1-minute nowcast is jumpy)
+lvl=quiet
+if [ -s state/steady.json ]; then
+  kp=$(jq -r '.kp // 0' state/steady.json 2>/dev/null); lvl=$(jq -r '.level // "quiet"' state/steady.json 2>/dev/null)
+fi
 kp=${kp:-0}; dp=${dp:-0}; aqi=${aqi:-0}
 hour=$((10#$(date +%H)))
 age=0
@@ -25,10 +32,10 @@ test_f() { awk -v kp="$kp" -v dp="$dp" -v aqi="$aqi" "BEGIN{exit !($1)}"; }
 mood=calm
 if [ -s state/mood_force ]; then mood=$(head -n 1 state/mood_force); rm -f state/mood_force
 elif [ "$hour" -ge 22 ] || [ "$hour" -lt 7 ]; then mood=sleepy
-elif test_f 'kp >= 5'; then mood=stormy
+elif [ "$lvl" = storm ]; then mood=stormy
 elif [ "$age" -ge 86400 ]; then mood=lonely
 elif test_f 'dp <= -1.5'; then mood=rainy
-elif test_f 'kp < 4 && aqi <= 40'; then mood=happy
+elif [ "$lvl" = quiet ] && test_f 'aqi <= 40'; then mood=happy
 fi
 case "$mood" in calm|happy|sleepy|stormy|rainy|lonely) ;; *) mood=calm ;; esac
 mkdir -p out/petf

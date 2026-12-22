@@ -30,6 +30,8 @@ row() {
   row "Temperature °C" '.wx.temp'
   row "Pressure hPa" '.wx.pressure'
   row "Geomagnetic Kp" '.kp.kp'
+  row "Solar wind km/s" '.sun.wind'
+  row "Bz nT" '.sun.bz'
   row "Air quality score" '.air.aqi'
   echo
   echo "## Your moments"

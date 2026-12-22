@@ -13,7 +13,10 @@ A friendly pocket companion that turns phone sensors and public world data (spac
 
 ## Dragonfly rules
 - Stage by moments recorded: under 40 nymph, 40 fledgling, 200 dragonfly, 800 elder.
-- Mood priority: forced by /face <mood>, sleepy 22:00-07:00, stormy at Kp 5 or more, lonely after 24 hours without a message from you, rainy when pressure falls 1.5 or more, happy when Kp is under 4 and air is good, otherwise calm.
+- Mood priority: forced by /face <mood>, sleepy 22:00-07:00, stormy while the steady Kp is in storm (reaches 5, ends below 4.5; glue/steady.js), lonely after 24 hours without a message from you, rainy when pressure falls 1.5 or more, happy when the steady Kp is quiet (under 4, or back under 3.5 after unsettled) and air is good, otherwise calm.
+
+## Daily sky drop
+- glue/sky.sh: Constellation's bulletin as a Telegram voice note (Sky Song) and photo (punched card), once a day, never in quiet hours, never the same bulletin twice. Needs the CONSTELLATION_URL variable. /sky sends it now.
 
 ## Next
 - Upload the painted portraits to art/ so they replace the built-in renderer.

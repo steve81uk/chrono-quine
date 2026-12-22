@@ -30,6 +30,7 @@ HELP="Glyphwake commands:
 /toolbox - which languages I can use
 /brain - the brain report
 /face - see me (or /face dark)
+/sky - tonight's Sky Song and punched card from Constellation
 /health - how I am doing
 Anything else: just talk to me."
 
@@ -162,6 +163,8 @@ for f in inbox/*.json; do
       {
         echo "kp=$(jq -r '.kp.kp // empty' state/world.json 2>/dev/null)"
         echo "dp=$(jq -r '.dp // empty' state/world.json 2>/dev/null)"
+        echo "bz=$(jq -r '.sun.bz // empty' state/world.json 2>/dev/null)"
+        echo "storm=$(jq -r '.sun.storm // empty' state/world.json 2>/dev/null)"
         echo "aqi=$(jq -r '.air.aqi // empty' state/world.json 2>/dev/null)"
         echo "temp=$(jq -r '.wx.temp // empty' state/world.json 2>/dev/null)"
         echo "quakes=$(jq -r '.quakes.n // empty' state/world.json 2>/dev/null)"

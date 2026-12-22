@@ -25,7 +25,14 @@ g() {
 }
 n() { local v; v=$(cat); if [ -n "$v" ]; then printf '%s' "$v"; else printf 'null'; fi; }
 
-kp=$(g https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json | jq -c '.[-1] | if type == "array" then {t: .[0], kp: (.[1] | tonumber)} else {t: .time_tag, kp: (.Kp | tonumber)} end' 2>/dev/null | n)
+# Space weather: Yggdrasil's 1 KB digest first (one request, the same numbers the observatory shows),
+# NOAA directly if it is missing, malformed or more than three hours old.
+space=$(g "${SPACE_URL:-https://steve81uk.github.io/yggdrasil-observatory/data/space.json}" | jq -c --argjson now "$(date +%s)" 'select(.schema == "yggdrasil.space/1" and (.made // 0) > ($now - 10800))' 2>/dev/null | n)
+kp=$(printf '%s' "$space" | jq -c 'if . != null and .kp != null then {t: (.kp.nowcast_at // .kp.at), kp: (.kp.nowcast // .kp.now), src: (if .kp.nowcast != null then "yggdrasil-nowcast" else "yggdrasil" end)} else empty end' 2>/dev/null | n)
+if [ "$kp" = "null" ]; then
+  kp=$(g https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json | jq -c '.[-1] | if type == "array" then {t: .[0], kp: (.[1] | tonumber)} else {t: .time_tag, kp: (.Kp | tonumber)} end | . + {src: "noaa"}' 2>/dev/null | n)
+fi
+sun=$(printf '%s' "$space" | jq -c 'if . == null then empty else {storm: .kp.storm, storm_next: .kp.storm_forecast, kp_max_24h: .kp.forecast_max_24h, wind: .wind.speed_kms, bz: .mag.bz_nt, flare: .xray.class, aurora_here: .aurora.here_pct, aurora_max: .aurora.max_pct, neo: .neo.name, neo_ld: .neo.lunar_distances} end' 2>/dev/null | n)
 since=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%S)
 quakes=$(g "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=4.5&starttime=${since}" | jq -c '{n: (.features | length), max: ([.features[].properties.mag] | max), where: (.features | max_by(.properties.mag) | .properties.place)}' 2>/dev/null | n)
 nature=$(g "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=5" | jq -c '[.events[].title]' 2>/dev/null | n)
@@ -44,8 +51,8 @@ if [ -n "$lat" ] && [ -n "$lon" ]; then
 fi
 
 prev=$(tail -n 1 state/world_log.ndjson 2>/dev/null | jq -r '.wx.pressure // empty' 2>/dev/null)
-jq -nc --arg t "$now" --arg prev "$prev" --argjson kp "$kp" --argjson quakes "$quakes" --argjson nature "$nature" --argjson wx "$wx" --argjson air "$air" --argjson flood "$flood" --argjson carbon "$carbon" \
-  '{t: $t, kp: $kp, quakes: $quakes, nature: $nature, wx: $wx, air: $air, flood: $flood, carbon: $carbon, dp: (if ($wx != null and $wx.pressure != null and $prev != "") then (($wx.pressure - ($prev | tonumber)) * 100 | round / 100) else null end)}' > state/world.tmp \
+jq -nc --arg t "$now" --arg prev "$prev" --argjson kp "$kp" --argjson sun "$sun" --argjson quakes "$quakes" --argjson nature "$nature" --argjson wx "$wx" --argjson air "$air" --argjson flood "$flood" --argjson carbon "$carbon" \
+  '{t: $t, kp: $kp, sun: $sun, quakes: $quakes, nature: $nature, wx: $wx, air: $air, flood: $flood, carbon: $carbon, dp: (if ($wx != null and $wx.pressure != null and $prev != "") then (($wx.pressure - ($prev | tonumber)) * 100 | round / 100) else null end)}' > state/world.tmp \
   && mv state/world.tmp state/world.json \
   && cat state/world.json >> state/world_log.ndjson \
   && tail -n 2000 state/world_log.ndjson > state/world_log.tmp && mv state/world_log.tmp state/world_log.ndjson

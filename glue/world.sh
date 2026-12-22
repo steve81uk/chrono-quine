@@ -6,7 +6,16 @@ j() { jq -r "$1" "$W" 2>/dev/null; }
 kp=$(j '.kp.kp // empty')
 if [ -n "$kp" ]; then
   mood=$(awk -v k="$kp" 'BEGIN { print (k >= 5) ? "stormy, so keep an eye out for aurora" : (k >= 4) ? "a little unsettled" : "calm" }')
-  echo "🌌 Space weather: $mood (Kp $kp out of 9)"
+  steady=$(jq -r 'select(.level) | "\(.kp) (\(.level) since \(.since | strftime("%H:%M UTC")))"' state/steady.json 2>/dev/null)
+  echo "🌌 Space weather: $mood (Kp $kp out of 9${steady:+; settled Kp $steady})"
+fi
+if [ -n "$(j '.sun.wind // empty')" ]; then
+  bz=$(j '.sun.bz // empty')
+  door=$(awk -v b="${bz:-0}" 'BEGIN { print (b <= -5) ? "pointing south, so the door to aurora is open" : (b < 0) ? "slightly south" : "pointing north, door shut" }')
+  echo "☀️ Solar wind $(j '.sun.wind') km/s, magnetic field $door (Bz $bz nT), X-ray flare level $(j '.sun.flare // "n/a"')"
+  nx=$(j '.sun.kp_max_24h // empty')
+  [ -n "$nx" ] && echo "🔭 Next 24 hours: Kp up to $nx ($(j '.sun.storm_next // "G0"')), aurora odds overhead in Greenwich $(j '.sun.aurora_here // 0')%, best anywhere $(j '.sun.aurora_max // 0')%"
+  [ -n "$(j '.sun.neo // empty')" ] && echo "☄️ Closest asteroid pass: $(j '.sun.neo') at $(j '.sun.neo_ld') times the Moon's distance"
 fi
 qn=$(j '.quakes.n // empty')
 if [ -n "$qn" ]; then
