@@ -60,12 +60,13 @@ jobs:
           restore-keys: cq-${{ runner.os }}-
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq
+          sudo apt-get install -y -qq swi-prolog-nox lua5.4 graphviz jq sqlite3
       - run: cd core && cargo build --release && cargo test --release
       - run: cd hypotheses && mix test
       - run: swipl -q -g run_tests -t halt cipher/tests/core.plt
       - run: for f in reflex/active/*.lua; do luac5.4 -p "$f"; done
       - run: bash tests/steady.sh
+      - run: bash tests/smoke.sh
       - uses: actions/upload-artifact@v4
         with:
           name: core-bin

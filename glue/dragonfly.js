@@ -1,8 +1,39 @@
 // Glyphwake dragonfly: SDF ray-marcher with toon shading, outlines and an oil-paint (Kuwahara) finish.
-// usage: node dragonfly.js <outprefix> <size> <stage 0-3> <mood> <frames> <moments>
+// usage: node dragonfly.js <outprefix> <size> <stage 0-3> <mood> <frames> <moments> [--state <verified_state.json>] [--require-verified]
 const fs = require('fs'), zlib = require('zlib');
-const [, , OUT = 'out/pet', SZ = '512', STG = '2', MOOD = 'calm', FR = '1', MOM = '0'] = process.argv;
-const W = parseInt(SZ), H = W, STAGE = +STG, FRAMES = Math.max(1, +FR), MOMENTS = +MOM || 0;
+const rawArgs = process.argv.slice(2), pos = [];
+let statePath = process.env.VERIFIED_STATE_FILE || (fs.existsSync('world/verified_state.json') ? 'world/verified_state.json' : ''), requireVerified = false;
+for (let i = 0; i < rawArgs.length; i++) {
+  if (rawArgs[i] === '--state' && i + 1 < rawArgs.length) { statePath = rawArgs[++i]; }
+  else if (rawArgs[i] === '--require-verified') { requireVerified = true; }
+  else { pos.push(rawArgs[i]); }
+}
+function loadVerifiedState(p) {
+  if (!p) return null;
+  try {
+    const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const ok = s && s.schema === 'constellation.verified-state/1'
+      && s.provenance && s.provenance.verified === true
+      && typeof s.provenance.rmx_sha256 === 'string' && s.provenance.rmx_sha256.length >= 16;
+    if (!ok) {
+      if (requireVerified) { console.error('dragonfly: refusing unverified state file:', p); process.exit(2); }
+      return null;
+    }
+    return s;
+  } catch (e) {
+    if (requireVerified) { console.error('dragonfly: failed to read verified state:', e.message); process.exit(2); }
+    return null;
+  }
+}
+const VSTATE = loadVerifiedState(statePath);
+if (requireVerified && !VSTATE) { console.error('dragonfly: --require-verified set but no valid state loaded'); process.exit(2); }
+const [OUT = 'out/pet', SZ = '512', STG, MOOD_ARG, FR = '1', MOM = '0'] = pos;
+const W = parseInt(SZ), H = W;
+const STAGE = STG !== undefined ? +STG : (VSTATE && Number.isFinite(VSTATE.stage) ? VSTATE.stage : 2);
+const MOOD = MOOD_ARG !== undefined ? MOOD_ARG : (VSTATE && VSTATE.mood ? VSTATE.mood : 'calm');
+const FRAMES = Math.max(1, +FR), MOMENTS = +MOM || 0;
+const WING_CYCLES = VSTATE && Number.isFinite(VSTATE.wing_cycles) ? Math.max(0.5, Math.min(3.0, VSTATE.wing_cycles)) : 1.0;
+const AURORA_BOOST = VSTATE && Number.isFinite(VSTATE.aurora_intensity) ? Math.max(0, Math.min(1, VSTATE.aurora_intensity)) : 0;
 const PAL = {
   calm:   { b: [.24,.62,.80], w1: [.70,.88,1.0], w2: [.90,.80,1.0], g: [1,.85,.45], iris: [.15,.75,.85], t: [.05,.07,.20], u: [.20,.12,.38] },
   happy:  { b: [.30,.78,.70], w1: [1.0,.92,.70], w2: [.70,1.0,.90], g: [1,.88,.35], iris: [.95,.70,.20], t: [.14,.10,.30], u: [.55,.30,.35] },
@@ -30,7 +61,8 @@ let YO = 0, PH = 0, gm = 0;
 const WS = STAGE === 0 ? 0 : STAGE === 1 ? 0.55 : 1;
 const droop = MOOD === 'lonely' || MOOD === 'sleepy' ? -0.38 : 0;
 const wingDefs = () => {
-  const f = 0.24 * Math.sin(PH * 2 * Math.PI) * (MOOD === 'sleepy' || MOOD === 'lonely' ? 0.4 : 1);
+  const amp = (0.24 + 0.08 * AURORA_BOOST) * (MOOD === 'sleepy' || MOOD === 'lonely' ? 0.4 : 1);
+  const f = amp * Math.sin(PH * 2 * Math.PI * WING_CYCLES);
   return [{ y0: .55, z0: .25, L: 1.30 * WS, Wd: .34 * WS, a: .22 + f + droop }, { y0: .15, z0: .36, L: 1.15 * WS, Wd: .30 * WS, a: -.12 - f * .8 + droop }];
 };
 let WD = wingDefs();
